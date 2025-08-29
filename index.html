@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>숫자 야구 (Bulls & Cows) – 단일 HTML</title>
+  <style>
+    :root{
+      --bg:#0b1220; --card:#0f172a; --card2:#111827; --line:#1f2937; --text:#e5e7eb; --muted:#94a3b8;
+      --accent:#22d3ee; --good:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:radial-gradient(1100px 700px at 80% -10%, #1f2937 0%, var(--bg) 45%, #05070d 100%);color:var(--text);font-family:system-ui, -apple-system, Segoe UI, Roboto, Noto Sans KR, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"}
+    .wrap{max-width:920px;margin:0 auto;padding:18px}
+    h1{margin:0;font-size:clamp(20px,3.2vw,28px);letter-spacing:.2px}
+    .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:10px}
+    .card{background:linear-gradient(180deg, var(--card) 0%, var(--card2) 100%);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 36px rgba(0,0,0,.35)}
+    .panel{padding:12px}
+    label{font-size:13px;color:var(--muted)}
+    select,input,button{border-radius:12px;border:1px solid var(--line);background:#0b1220;color:var(--text);padding:10px 12px;font-size:14px}
+    button{cursor:pointer;transition:.2s transform ease, .2s background-color ease}
+    @media(hover:hover){ button:hover{transform:translateY(-1px)} }
+
+    .grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
+    @media (min-width:880px){ .grid{grid-template-columns: 1.2fr .8fr} }
+
+    .status{display:flex;gap:10px;flex-wrap:wrap}
+    .badge{border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;color:#cbd5e1}
+
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:center}
+    th{color:#cbd5e1;background:#0a1324;position:sticky;top:0}
+    tbody tr:last-child td{border-bottom:none}
+    .log{max-height:360px;overflow:auto;border-radius:12px}
+
+    /* 숫자 체크패드 */
+    .pad{display:grid;grid-template-columns:repeat(10,1fr);gap:8px}
+    .pad button{padding:10px 0;font-weight:700}
+    .pad button.marked{position:relative;opacity:.55;text-decoration:line-through}
+    .pad button.marked::after{content:"";position:absolute;left:10%;right:10%;top:50%;height:2px;background:linear-gradient(90deg, transparent, #e5e7eb, transparent);transform:rotate(-12deg)}
+
+    .hint{font-size:12px;opacity:.85;margin-top:6px}
+    .ok{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)} .accent{color:var(--accent)}
+    .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:#0b1220;font-size:13px}
+    .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row">
+      <h1>⚾ 숫자 야구</h1>
+      <span class="pill" id="gameStatePill">대기 중</span>
+    </div>
+
+    <div class="row card panel" aria-label="게임 설정">
+      <div class="row" style="gap:10px">
+        <label>자릿수
+          <select id="digitSel" title="자릿수 선택">
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+          </select>
+        </label>
+        <button id="newBtn">▶ 새 게임</button>
+        <button id="revealBtn" title="정답 보기(학습용)">👀 정답</button>
+        <button id="resetMarkBtn" title="체크 리셋">✖ 숫자표시 리셋</button>
+      </div>
+      <div class="status">
+        <div class="badge">시도: <b id="tries">0</b>회</div>
+        <div class="badge">진행: <b id="progress">-</b></div>
+        <div class="badge">자릿수: <b id="digitsBadge">3</b></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- 좌: 플레이 영역 -->
+      <div class="card panel">
+        <form id="guessForm" class="row" autocomplete="off">
+          <label for="guess" class="sr">추측 입력</label>
+          <input id="guess" inputmode="numeric" pattern="[0-9]*" placeholder="숫자 입력 (중복 없이)" />
+          <button type="submit">입력</button>
+          <button type="button" id="clearBtn">지우기</button>
+        </form>
+        <div class="hint">규칙: 같은 자리·같은 숫자 = <b class="ok">Strike</b>, 다른 자리에 포함 = <b class="warn">Ball</b>, 둘 다 아니면 <b class="bad">Out</b>. 전부 일치하면 <b class="accent">Home Run!</b></div>
+
+        <div class="log card" style="margin-top:10px">
+          <table aria-label="게임 로그">
+            <thead>
+              <tr><th>턴</th><th>입력</th><th>S</th><th>B</th><th>Out</th><th>결과</th><th>시간</th></tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 우: 숫자 체크패드 -->
+      <div class="card panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <strong>숫자 체크패드</strong>
+          <small class="muted">숫자를 클릭해 취소선 표시/해제</small>
+        </div>
+        <div class="pad" id="pad"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const digitSel = document.getElementById('digitSel');
+  const newBtn = document.getElementById('newBtn');
+  const revealBtn = document.getElementById('revealBtn');
+  const resetMarkBtn = document.getElementById('resetMarkBtn');
+  const guessForm = document.getElementById('guessForm');
+  const guessInput = document.getElementById('guess');
+  const clearBtn = document.getElementById('clearBtn');
+  const logBody = document.getElementById('logBody');
+  const triesEl = document.getElementById('tries');
+  const progressEl = document.getElementById('progress');
+  const digitsBadge = document.getElementById('digitsBadge');
+  const pad = document.getElementById('pad');
+  const pill = document.getElementById('gameStatePill');
+
+  let target = [];
+  let tries = 0;
+  let over = false;
+  let gameId = 0;
+
+  // 숫자 체크패드 구성
+  function buildPad(){
+    pad.innerHTML = "";
+    for (let d=0; d<=9; d++){
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = String(d);
+      btn.setAttribute('aria-pressed','false');
+      btn.addEventListener('click', () => {
+        btn.classList.toggle('marked');
+        btn.setAttribute('aria-pressed', btn.classList.contains('marked') ? 'true' : 'false');
+      });
+      pad.appendChild(btn);
+    }
+  }
+
+  function resetPadMarks(){
+    pad.querySelectorAll('button').forEach(b => {
+      b.classList.remove('marked');
+      b.setAttribute('aria-pressed','false');
+    });
+  }
+
+  function randomTarget(n){
+    const pool = Array.from({length:10}, (_,i)=>i);
+    // Fisher–Yates shuffle
+    for(let i=pool.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0,n); // 중복 없이 n개
+  }
+
+  function newGame(auto=false){
+    const n = parseInt(digitSel.value,10) || 3;
+    target = randomTarget(n);
+    tries = 0; over = false; gameId++;
+    triesEl.textContent = '0';
+    progressEl.textContent = '-';
+    digitsBadge.textContent = n;
+    guessInput.value = '';
+    guessInput.maxLength = n;
+    guessInput.placeholder = `숫자 ${n}자리 (중복 없이)`;
+    logBody.innerHTML = ''; // 게임당 로그만 유지 → 새 게임 시 초기화
+    pill.textContent = auto ? `새 게임 시작 (자릿수 ${n})` : '게임 시작!';
+    resetPadMarks();
+  }
+
+  function fmtTime(){
+    const t = new Date();
+    const hh = String(t.getHours()).padStart(2,'0');
+    const mm = String(t.getMinutes()).padStart(2,'0');
+    const ss = String(t.getSeconds()).padStart(2,'0');
+    return `${hh}:${mm}:${ss}`;
+  }
+
+  function sanitizeDigits(txt){
+    return (txt || "").replace(/[^0-9]/g,''); // 숫자만
+  }
+
+  function hasDupes(arr){
+    return new Set(arr).size !== arr.length;
+  }
+
+  function evaluate(guessArr){
+    const n = target.length;
+    let strikes = 0, balls = 0;
+    for (let i=0;i<n;i++){
+      if (guessArr[i] === target[i]) strikes++;
+      else if (target.includes(guessArr[i])) balls++;
+    }
+    const out = (strikes===0 && balls===0) ? 1 : 0;
+    const homeRun = (strikes===n);
+    return {strikes, balls, out, homeRun};
+  }
+
+  function appendLogRow(turn, guessStr, res){
+    const tr = document.createElement('tr');
+    const resultText = res.homeRun
+      ? 'Home Run!'
+      : (res.out ? 'Out' : `${res.strikes}S ${res.balls}B`);
+    tr.innerHTML = `<td>${turn}</td><td>${guessStr}</td><td>${res.strikes}</td><td>${res.balls}</td><td>${res.out?1:0}</td><td>${resultText}</td><td>${fmtTime()}</td>`;
+    logBody.appendChild(tr);
+    // 스크롤 아래로
+    tr.parentElement.parentElement.parentElement.scrollTop = tr.parentElement.parentElement.scrollHeight;
+  }
+
+  function showProgress(msg, cls=''){
+    progressEl.textContent = msg;
+    progressEl.className = cls ? cls : '';
+  }
+
+  // 이벤트
+  newBtn.addEventListener('click', () => newGame(false));
+  digitSel.addEventListener('change', () => newGame(true));
+  resetMarkBtn.addEventListener('click', resetPadMarks);
+  revealBtn.addEventListener('click', () => {
+    if (!target.length) return;
+    const ans = target.join('');
+    if (progressEl.textContent.startsWith('정답:')){
+      showProgress('-', '');
+    } else {
+      showProgress(`정답: ${ans}`, 'accent');
+    }
+  });
+  clearBtn.addEventListener('click', () => { guessInput.value=''; guessInput.focus(); });
+
+  guessForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (over){ showProgress('이미 종료됨. 새 게임을 시작하세요.', 'warn'); return; }
+    const n = target.length;
+    const raw = sanitizeDigits(guessInput.value);
+    if (raw.length !== n){
+      showProgress(`자릿수 ${n}에 맞게 입력`, 'warn'); return;
+    }
+    const guessArr = raw.split('').map(x=>parseInt(x,10));
+    if (hasDupes(guessArr)){
+      showProgress('중복 없이 입력!', 'bad'); return;
+    }
+
+    tries++; triesEl.textContent = String(tries);
+    const res = evaluate(guessArr);
+    appendLogRow(tries, raw, res);
+
+    if (res.homeRun){
+      over = true;
+      pill.textContent = '홈런! 게임 종료';
+      showProgress('축하합니다! 홈런 🎉', 'ok');
+    } else if (res.out){
+      showProgress('Out', 'bad');
+    } else {
+      showProgress(`${res.strikes} Strike, ${res.balls} Ball`, res.strikes>0 ? 'ok' : 'warn');
+    }
+
+    guessInput.value = '';
+    guessInput.focus();
+  });
+
+  // 초기 UI
+  buildPad();
+  newGame(true);
+})();
+</script>
+</body>
+</html>
